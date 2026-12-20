@@ -1,0 +1,54 @@
+{
+  "version": "1.90.0",
+  "errors": [],
+  "results": [
+    {
+      "check_id": "javascript.browser.security.insecure-innerhtml.insecure-innerhtml",
+      "path": "static/search.js",
+      "start": {
+        "line": 8,
+        "col": 5
+      },
+      "end": {
+        "line": 8,
+        "col": 60
+      },
+      "extra": {
+        "message": "User-controlled data written to innerHTML can lead to DOM-based cross-site scripting. Prefer textContent or sanitize the value.",
+        "severity": "WARNING",
+        "lines": "    row.innerHTML = \"<strong>\" + item.title + \"</strong>\";",
+        "metadata": {
+          "cwe": [
+            "CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"
+          ],
+          "owasp": [
+            "A03:2021 - Injection"
+          ],
+          "category": "security"
+        }
+      }
+    },
+    {
+      "check_id": "python.lang.security.audit.formatted-sql-query.formatted-sql-query",
+      "path": "app/auth.py",
+      "start": {
+        "line": 15,
+        "col": 5
+      },
+      "end": {
+        "line": 15,
+        "col": 80
+      },
+      "extra": {
+        "message": "Detected possible formatted SQL query. Use parameterized queries instead.",
+        "severity": "ERROR",
+        "lines": "    query = \"SELECT id, password_hash FROM users WHERE username = '%s'\" % username",
+        "metadata": {
+          "cwe": [
+            "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "errors": [],
+  "generated_at": "2026-12-20T00:00:00Z",
+  "metrics": {
+    "_totals": {
+      "SEVERITY.HIGH": 2,
+      "SEVERITY.MEDIUM": 2,
+      "SEVERITY.LOW": 1
+    }
+  },
+  "results": [
+    {
+      "filename": "app/auth.py",
+      "test_id": "B608",
+      "test_name": "hardcoded_sql_expressions",
+      "issue_text": "Possible SQL injection vector through string-based query construction.",
+      "issue_severity": "MEDIUM",
+      "issue_confidence": "MEDIUM",
+      "issue_cwe": {
+        "id": 89,
+        "link": "https://cwe.mitre.org/data/definitions/89.html"
+      },
+      "line_number": 15,
+      "line_range": [
+        15
+      ],
+      "code": "14     conn = sqlite3.connect(\"app.db\")\n15     query = \"SELECT id, password_hash FROM users WHERE username = '%s'\" % username\n16     return conn.execute(query).fetchone()\n"
+    },
+    {
+      "filename": "app/auth.py",
+      "test_id": "B324",
+      "test_name": "hashlib",
+      "issue_text": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
+      "issue_severity": "HIGH",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 327,
+        "link": "https://cwe.mitre.org/data/definitions/327.html"
+      },
+      "line_number": 20,
+      "line_range": [
+        20
+      ],
+      "code": "19 def hash_password(password):\n20     return hashlib.md5(password.encode()).hexdigest()\n"
+    },
+    {
+      "filename": "app/auth.py",
+      "test_id": "B602",
+      "test_name": "subprocess_popen_with_shell_equals_true",
+      "issue_text": "subprocess call with shell=True identified, security issue.",
+      "issue_severity": "HIGH",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 78,
+        "link": "https://cwe.mitre.org/data/definitions/78.html"
+      },
+      "line_number": 24,
+      "line_range": [
+        24
+      ],
+      "code": "23 def generate_report(report_name):\n24     subprocess.run(\"generate-report \" + report_name, shell=True)\n"
+    },
+    {
+      "filename": "./app/config.py",
+      "test_id": "B506",
+      "test_name": "yaml_load",
+      "issue_text": "Use of unsafe yaml load. Allows instantiation of arbitrary objects. Consider yaml.safe_load.",
+      "issue_severity": "MEDIUM",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 20,
+        "link": "https://cwe.mitre.org/data/definitions/20.html"
+      },
+      "line_number": 9,
+      "line_range": [
+        9
+      ],
+      "code": "8 def load_config(raw_config):\n9     return yaml.load(raw_config)\n"
+    },
+    {
+      "filename": "app/config.py",
+      "test_id": "B301",
+      "test_name": "blacklist",
+      "issue_text": "Pickle and modules that wrap it can be unsafe when used to deserialize untrusted data.",
+      "issue_severity": "MEDIUM",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 502,
+        "link": "https://cwe.mitre.org/data/definitions/502.html"
+      },
+      "line_number": 13,
+      "line_range": [
+        13
+      ],
+      "code": "12 def load_cached_session(blob):\n13     return pickle.loads(blob)\n"
+    },
+    {
+      "filename": "app/config.py",
+      "test_id": "B501",
+      "test_name": "request_with_no_cert_validation",
+      "issue_text": "Requests call with verify=False disabling SSL certificate checks.",
+      "issue_severity": "HIGH",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 295,
+        "link": "https://cwe.mitre.org/data/definitions/295.html"
+      },
+      "line_number": 17,
+      "line_range": [
+        17
+      ],
+      "code": "16 def fetch_partner_status(url):\n17     return requests.get(url, timeout=5, verify=False).json()\n"
+    },
+    {
+      "filename": "app/legacy_jobs.py",
+      "test_id": "B605",
+      "test_name": "start_process_with_a_shell",
+      "issue_text": "Starting a process with a shell, possible injection detected.",
+      "issue_severity": "HIGH",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 78,
+        "link": "https://cwe.mitre.org/data/definitions/78.html"
+      },
+      "line_number": 42,
+      "line_range": [
+        42
+      ],
+      "code": "42 os.system(cmd)\n"
+    }
+  ]
+}

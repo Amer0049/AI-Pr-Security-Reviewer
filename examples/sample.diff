@@ -1,0 +1,90 @@
+diff --git a/app/auth.py b/app/auth.py
+index 3b18e51..a9f3c21 100644
+--- a/app/auth.py
++++ b/app/auth.py
+@@ -1,12 +1,27 @@
++import hashlib
+ import sqlite3
++import subprocess
+ 
+ from flask import Flask, request
+ 
+ app = Flask(__name__)
+ 
++# Demo-only placeholder value, not a real credential.
++API_TOKEN = "EXAMPLE_DUMMY_TOKEN_DO_NOT_USE"
++
+ 
+ def find_user(username):
+     conn = sqlite3.connect("app.db")
+-    return conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
++    query = "SELECT id, password_hash FROM users WHERE username = '%s'" % username
++    return conn.execute(query).fetchone()
++
++
++def hash_password(password):
++    return hashlib.md5(password.encode()).hexdigest()
++
++
++def generate_report(report_name):
++    subprocess.run("generate-report " + report_name, shell=True)
+diff --git a/app/config.py b/app/config.py
+new file mode 100644
+index 0000000..7c4e1aa
+--- /dev/null
++++ b/app/config.py
+@@ -0,0 +1,20 @@
++import os
++import pickle
++
++import requests
++import yaml
++
++
++def load_config(raw_config):
++    return yaml.load(raw_config)
++
++
++def load_cached_session(blob):
++    return pickle.loads(blob)
++
++
++def fetch_partner_status(url):
++    return requests.get(url, timeout=5, verify=False).json()
++
++
++DEBUG = os.environ.get("DEBUG", "false") == "true"
+diff --git a/static/search.js b/static/search.js
+index 8d2a0f1..b7e93c4 100644
+--- a/static/search.js
++++ b/static/search.js
+@@ -4,5 +4,8 @@ export function renderResults(container, results) {
+   container.replaceChildren();
+   for (const item of results) {
+     const row = document.createElement("div");
+-    row.textContent = item.title;
++    // Highlight the matched title in the result list.
++    row.innerHTML = "<strong>" + item.title + "</strong>";
+     container.appendChild(row);
+   }
+ }
+diff --git a/tests/test_auth.py b/tests/test_auth.py
+index 1c0ffee..2b4d5e6 100644
+--- a/tests/test_auth.py
++++ b/tests/test_auth.py
+@@ -1,4 +1,7 @@
+ from app.auth import find_user
+ 
++TEST_DB_PASSWORD = "fixture-password-for-tests"
++
+ 
+ def test_find_user_returns_none_for_unknown_user():
+     assert find_user("nobody") is None
+diff --git a/docs/legacy.md b/docs/legacy.md
+deleted file mode 100644
+index 5d41402..0000000
+--- a/docs/legacy.md
++++ /dev/null
+@@ -1,2 +0,0 @@
+-# Legacy
+-Removed.

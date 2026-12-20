@@ -1,0 +1,249 @@
+"""Report generators: GitHub PR comment Markdown, JSON and SARIF 2.1.0."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any
+
+from . import __version__
+from .models import SEVERITIES, TriagedFinding
+from .triage import TriageResult
+
+MARKER = "<!-- pr-secguard-report -->"
+
+SEVERITY_ICON = {
+    "critical": "🟥",
+    "high": "🟧",
+    "medium": "🟨",
+    "low": "🟦",
+    "info": "⬜",
+}
+
+_LANG = {
+    ".py": "python",
+    ".js": "javascript",
+    ".jsx": "jsx",
+    ".ts": "typescript",
+    ".tsx": "tsx",
+    ".yml": "yaml",
+    ".yaml": "yaml",
+    ".json": "json",
+    ".rb": "ruby",
+    ".go": "go",
+    ".java": "java",
+    ".php": "php",
+    ".sh": "bash",
+    ".html": "html",
+}
+
+
+def _lang_for(path: str) -> str:
+    for ext, lang in _LANG.items():
+        if path.lower().endswith(ext):
+            return lang
+    return ""
+
+
+def severity_counts(findings: list[TriagedFinding]) -> dict[str, int]:
+    counts = {s: 0 for s in SEVERITIES}
+    for f in findings:
+        counts[f.severity] = counts.get(f.severity, 0) + 1
+    return counts
+
+
+def _fence(code: str, lang: str) -> str:
+    fence = "```"
+    while fence in code:
+        fence += "`"
+    return f"{fence}{lang}\n{code}\n{fence}"
+
+
+def _code_list(items: list[str]) -> str:
+    return ", ".join(f"`{i}`" for i in items)
+
+
+def render_markdown(
+    result: TriageResult,
+    title: str = "AI PR Security Review",
+    repo_url: str = "https://github.com/Amer0049/AI-Pr-Security-Reviewer",
+) -> str:
+    findings = result.findings
+    counts = severity_counts(findings)
+    lines: list[str] = [MARKER, f"## 🛡️ {title}", ""]
+
+    if not findings:
+        lines += [
+            "✅ **No security issues found in the lines changed by this pull request.**",
+            "",
+        ]
+    else:
+        lines += [
+            f"Found **{len(findings)}** security finding(s) in the changed lines. "
+            "Each item below explains the risk and includes a suggested secure fix.",
+            "",
+            "| Severity | Count |",
+            "|---|---:|",
+        ]
+        for sev in SEVERITIES:
+            if counts.get(sev):
+                lines.append(f"| {SEVERITY_ICON[sev]} {sev.capitalize()} | {counts[sev]} |")
+        lines += [
+            "",
+            "| # | Severity | Finding | Location | CWE | OWASP | Confidence |",
+            "|---:|---|---|---|---|---|---|",
+        ]
+        for i, f in enumerate(findings, 1):
+            lines.append(
+                f"| {i} | {SEVERITY_ICON[f.severity]} {f.severity.capitalize()} | [{f.title}](#finding-{i}) "
+                f"| `{f.file}:{f.line}` | {f.cwe} | {f.owasp.split(' - ')[0]} | {f.confidence.capitalize()} |"
+            )
+        lines.append("")
+
+        for i, f in enumerate(findings, 1):
+            lang = _lang_for(f.file)
+            fp_note = " ⚠️ _Flagged as a likely false positive._" if f.likely_false_positive else ""
+            lines += [
+                f'<a id="finding-{i}"></a>',
+                f"### {i}. {SEVERITY_ICON[f.severity]} {f.title}",
+                "",
+                f"**Location:** `{f.file}:{f.line}` · **Severity:** {f.severity.capitalize()} · "
+                f"**Confidence:** {f.confidence.capitalize()}  ",
+                f"**Classification:** [{f.cwe}: {f.cwe_name}](https://cwe.mitre.org/data/definitions/{f.cwe.split('-')[-1]}.html) · "
+                f"OWASP {f.owasp}  ",
+                f"**Detected by:** {', '.join(f.sources)} ({_code_list(f.rule_ids)}){fp_note}",
+                "",
+                f"**Why it matters:** {f.explanation}",
+                "",
+                f"**Potential impact:** {f.impact}",
+                "",
+                f"**How to fix:** {f.remediation}",
+                "",
+                "<details>",
+                "<summary>Suggested fix (before / after)</summary>",
+                "",
+                "**Before**",
+                "",
+                _fence(f.fix_before, lang),
+                "",
+                "**After**",
+                "",
+                _fence(f.fix_after, lang),
+                "",
+                "</details>",
+                "",
+            ]
+
+    if result.suppressed:
+        lines += [
+            "<details>",
+            f"<summary>🧹 {len(result.suppressed)} finding(s) filtered as likely false positives</summary>",
+            "",
+        ]
+        for finding, reason in result.suppressed:
+            lines.append(f"- `{finding.file}:{finding.line}` {finding.rule_id}: {reason}")
+        lines += ["", "</details>", ""]
+
+    for note in result.notes:
+        lines += [f"> ℹ️ {note}", ""]
+
+    engine = (
+        "offline demo triage (deterministic knowledge base)"
+        if result.provider_used == "demo"
+        else f"{result.provider_used} LLM triage"
+    )
+    lines += [
+        "---",
+        f"<sub>Generated by [pr-secguard]({repo_url}) v{__version__} · triage engine: {engine} · "
+        "AI suggestions are advisory; a human reviewer makes the final call.</sub>",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def render_json(result: TriageResult) -> str:
+    payload: dict[str, Any] = {
+        "tool": "pr-secguard",
+        "version": __version__,
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "triage_provider": result.provider_used,
+        "summary": {
+            "total": len(result.findings),
+            "by_severity": severity_counts(result.findings),
+            "filtered_false_positives": len(result.suppressed),
+        },
+        "findings": [f.to_dict() for f in result.findings],
+        "filtered": [
+            {"file": f.file, "line": f.line, "rule_id": f.rule_id, "reason": reason}
+            for f, reason in result.suppressed
+        ],
+        "notes": result.notes,
+    }
+    return json.dumps(payload, indent=2) + "\n"
+
+
+_SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
+_SARIF_SCORE = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "3.0", "info": "0.0"}
+
+
+def render_sarif(result: TriageResult) -> str:
+    rules: dict[str, dict[str, Any]] = {}
+    sarif_results: list[dict[str, Any]] = []
+    for f in result.findings:
+        rule_id = f"pr-secguard/{f.category}"
+        if rule_id not in rules:
+            rules[rule_id] = {
+                "id": rule_id,
+                "name": "".join(part.capitalize() for part in f.category.split("-")),
+                "shortDescription": {"text": f.title},
+                "fullDescription": {"text": f.explanation},
+                "help": {
+                    "text": f"{f.remediation}\n\n{f.cwe}: {f.cwe_name}. OWASP {f.owasp}.",
+                    "markdown": f"**Remediation:** {f.remediation}\n\n- {f.cwe}: {f.cwe_name}\n- OWASP {f.owasp}",
+                },
+                "helpUri": f"https://cwe.mitre.org/data/definitions/{f.cwe.split('-')[-1]}.html",
+                "properties": {
+                    "tags": ["security", f.cwe, f"OWASP-{f.owasp.split(':')[0]}"],
+                    "security-severity": _SARIF_SCORE.get(f.severity, "5.0"),
+                },
+                "defaultConfiguration": {"level": _SARIF_LEVEL.get(f.severity, "warning")},
+            }
+        sarif_results.append(
+            {
+                "ruleId": rule_id,
+                "level": _SARIF_LEVEL.get(f.severity, "warning"),
+                "message": {"text": f"{f.title}: {f.explanation} Fix: {f.remediation}"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": f.file, "uriBaseId": "%SRCROOT%"},
+                            "region": {"startLine": max(1, f.line)},
+                        }
+                    }
+                ],
+                "properties": {
+                    "severity": f.severity,
+                    "confidence": f.confidence,
+                    "sources": f.sources,
+                    "triaged_by": f.triaged_by,
+                },
+            }
+        )
+    doc = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "pr-secguard",
+                        "version": __version__,
+                        "informationUri": "https://github.com/Amer0049/AI-Pr-Security-Reviewer",
+                        "rules": list(rules.values()),
+                    }
+                },
+                "results": sarif_results,
+            }
+        ],
+    }
+    return json.dumps(doc, indent=2) + "\n"

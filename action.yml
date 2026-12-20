@@ -1,0 +1,145 @@
+name: "AI PR Security Reviewer"
+description: "Scope SAST findings (built-in checks, Semgrep, Bandit, SARIF) to the pull request diff, triage them with AI or an offline knowledge base, and post a remediation-focused review comment."
+author: "Amer"
+
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  github_token:
+    description: "Token used to post or update the pull request comment. Needs pull-requests: write."
+    required: false
+    default: ${{ github.token }}
+  provider:
+    description: "Triage provider: auto, demo, openai, anthropic or ollama. 'auto' uses an LLM when LLM_API_KEY is set, otherwise offline demo mode."
+    required: false
+    default: "auto"
+  model:
+    description: "Model name for the selected provider (optional)."
+    required: false
+    default: ""
+  llm_api_key:
+    description: "API key for the LLM provider (optional). Without it the action runs offline demo triage."
+    required: false
+    default: ""
+  llm_base_url:
+    description: "Override the provider base URL, e.g. a self-hosted OpenAI-compatible gateway or http://host.docker.internal:11434 for Ollama."
+    required: false
+    default: ""
+  base_ref:
+    description: "Base ref to diff against. Defaults to the pull request base branch."
+    required: false
+    default: ""
+  semgrep_report:
+    description: "Path to a Semgrep JSON report (semgrep --json)."
+    required: false
+    default: ""
+  bandit_report:
+    description: "Path to a Bandit JSON report (bandit -f json)."
+    required: false
+    default: ""
+  sarif_report:
+    description: "Path to a SARIF 2.1.0 report from any scanner (CodeQL, Semgrep, Trivy...)."
+    required: false
+    default: ""
+  use_builtin:
+    description: "Run the built-in static checks on added lines (true/false)."
+    required: false
+    default: "true"
+  fail_on:
+    description: "Fail the job if any finding is at or above this severity: critical, high, medium, low or none."
+    required: false
+    default: "none"
+  post_comment:
+    description: "Post or update a single review comment on the pull request (true/false)."
+    required: false
+    default: "true"
+  upload_sarif:
+    description: "Upload the generated SARIF to GitHub code scanning (requires security-events: write)."
+    required: false
+    default: "false"
+  python_version:
+    description: "Python version used to run the reviewer."
+    required: false
+    default: "3.12"
+
+outputs:
+  findings_count:
+    description: "Number of findings after scoping, deduplication and filtering."
+    value: ${{ steps.review.outputs.findings_count }}
+  highest_severity:
+    description: "Highest severity among the reported findings (or 'none')."
+    value: ${{ steps.review.outputs.highest_severity }}
+  report_path:
+    description: "Path to the generated Markdown report."
+    value: ${{ steps.review.outputs.report_path }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python_version }}
+
+    - name: Install pr-secguard
+      shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}"
+
+    - name: Build pull request diff
+      shell: bash
+      env:
+        BASE_REF: ${{ inputs.base_ref || github.base_ref }}
+      run: |
+        set -euo pipefail
+        if [ -n "${BASE_REF}" ]; then
+          git fetch --no-tags --depth=200 origin "${BASE_REF}" || true
+          if git rev-parse --verify --quiet "origin/${BASE_REF}" >/dev/null; then
+            git diff --no-color "origin/${BASE_REF}...HEAD" > "${RUNNER_TEMP}/pr-secguard.diff"
+          else
+            git diff --no-color "${BASE_REF}...HEAD" > "${RUNNER_TEMP}/pr-secguard.diff"
+          fi
+        else
+          git diff --no-color HEAD~1 HEAD > "${RUNNER_TEMP}/pr-secguard.diff" || git show --no-color HEAD > "${RUNNER_TEMP}/pr-secguard.diff"
+        fi
+        echo "Diff lines: $(wc -l < "${RUNNER_TEMP}/pr-secguard.diff")"
+
+    - name: Run security review
+      id: review
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        LLM_API_KEY: ${{ inputs.llm_api_key }}
+        LLM_BASE_URL: ${{ inputs.llm_base_url }}
+        PROVIDER: ${{ inputs.provider }}
+        MODEL: ${{ inputs.model }}
+        SEMGREP_REPORT: ${{ inputs.semgrep_report }}
+        BANDIT_REPORT: ${{ inputs.bandit_report }}
+        SARIF_REPORT: ${{ inputs.sarif_report }}
+        USE_BUILTIN: ${{ inputs.use_builtin }}
+        FAIL_ON: ${{ inputs.fail_on }}
+        POST_COMMENT: ${{ inputs.post_comment }}
+      run: |
+        set -euo pipefail
+        args=(review --diff "${RUNNER_TEMP}/pr-secguard.diff" --provider "${PROVIDER}" --fail-on "${FAIL_ON}"
+              --output-markdown "${RUNNER_TEMP}/pr-secguard-report.md"
+              --output-json "${RUNNER_TEMP}/pr-secguard-report.json"
+              --output-sarif "${RUNNER_TEMP}/pr-secguard.sarif" --quiet)
+        [ -n "${MODEL}" ] && args+=(--model "${MODEL}")
+        [ -n "${SEMGREP_REPORT}" ] && args+=(--semgrep "${SEMGREP_REPORT}")
+        [ -n "${BANDIT_REPORT}" ] && args+=(--bandit "${BANDIT_REPORT}")
+        [ -n "${SARIF_REPORT}" ] && args+=(--sarif "${SARIF_REPORT}")
+        [ "${USE_BUILTIN}" = "false" ] && args+=(--no-builtin)
+        if [ "${POST_COMMENT}" = "true" ] && [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+          args+=(--post-pr-comment)
+        fi
+        pr-secguard "${args[@]}"
+        echo "report_path=${RUNNER_TEMP}/pr-secguard-report.md" >> "${GITHUB_OUTPUT}"
+
+    - name: Upload SARIF to code scanning
+      if: ${{ inputs.upload_sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ runner.temp }}/pr-secguard.sarif
+        category: pr-secguard

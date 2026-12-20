@@ -1,0 +1,38 @@
+# Copy this workflow into your repository as .github/workflows/pr-security-review.yml
+# It runs the AI PR Security Reviewer on every pull request.
+name: PR Security Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write   # required to post the review comment
+  security-events: write # only required if you enable upload_sarif
+
+jobs:
+  security-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Optional: add your existing scanners. Reports are merged and deduplicated.
+      - name: Run Bandit (optional)
+        continue-on-error: true
+        run: |
+          python -m pip install --quiet bandit
+          bandit -r . -f json -o bandit.json || true
+
+      - name: AI PR security review
+        uses: Amer0049/ai-pr-security-reviewer@main
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          provider: auto            # auto | demo | openai | anthropic | ollama
+          bandit_report: bandit.json
+          fail_on: high             # fail the check on high/critical findings
+          post_comment: "true"
+          upload_sarif: "false"
+          # llm_api_key: ${{ secrets.LLM_API_KEY }}   # optional; omit for offline demo triage
