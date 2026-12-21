@@ -215,5 +215,3 @@ ruff check .
 ## License
 
 MIT © Amer
-
-Demo video mechanical keyboard sounds from [Mechvibes](https://mechvibes.com) (CC BY 4.0).
