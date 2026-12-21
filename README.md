@@ -14,7 +14,7 @@ A GitHub Action and Python CLI that turns noisy static-analysis output into a sh
 
 Watch the 1080p walkthrough showing `pr-secguard` scanning a pull request diff, triaging findings to CWE and OWASP Top 10, and generating an actionable PR review comment:
 
-- [Watch demo video (`docs/demo.mp4`)](docs/demo.mp4)
+https://github.com/user-attachments/assets/6d781850-bcc9-41a1-b3c7-c339d907c9c2
 
 ## Why I built this
 
