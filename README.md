@@ -10,6 +10,12 @@ A GitHub Action and Python CLI that turns noisy static-analysis output into a sh
 
 > **See it now:** [`docs/sample-pr-review.md`](docs/sample-pr-review.md) is the real comment generated from [`examples/sample.diff`](examples/sample.diff) in offline demo mode.
 
+## Demo
+
+Watch the 1080p walkthrough showing `pr-secguard` scanning a pull request diff, triaging findings to CWE and OWASP Top 10, and generating an actionable PR review comment:
+
+- [Watch demo video (`docs/demo.mp4`)](docs/demo.mp4)
+
 ## Why I built this
 
 Static analysis tools are good at finding patterns and bad at explaining them. On a typical pull request, developers get a wall of alerts from several scanners, many of them duplicates or pre-existing issues in untouched code, and little guidance on how to fix them. As a penetration tester who has remediated a large number of findings, I kept seeing the same gap between "scanner output" and "a fix a developer can ship".
@@ -122,7 +128,7 @@ query = "SELECT id, password_hash FROM users WHERE username = '%s'" % username
 
 # After
 cursor.execute(
-    "SELECT id, email FROM users WHERE username = ?",
+    "SELECT id, password_hash FROM users WHERE username = ?",
     (username,),  # bound parameter
 )
 ```
@@ -209,3 +215,5 @@ ruff check .
 ## License
 
 MIT © Amer
+
+Demo video mechanical keyboard sounds from [Mechvibes](https://mechvibes.com) (CC BY 4.0).
